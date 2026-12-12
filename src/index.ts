@@ -43,6 +43,7 @@ import {
 import { buildManifest, parseManifest } from './manifest.ts'
 import {
   getGithubToken,
+  resolveApiBase,
   resolveRepo,
   listMachines,
   putFile,
@@ -86,12 +87,17 @@ export const Config = z.object({
   machineDescription: z.string().default('').volatile(),
   /** Store the passphrase in the macOS keychain on backup; reuse on restore. */
   rememberPassphrase: z.boolean().default(false).volatile(),
+  /** GitHub API base override (advanced: point at a stub/self-hosted API for
+   *  offline testing). Empty = official api.github.com; $DSH_VAULT_GITHUB_API
+   *  wins over this value when both are set. */
+  apiBaseUrl: z.string().default('').volatile(),
 })
 
 interface VaultConfigValue {
   repo: string
   machineDescription: string
   rememberPassphrase: boolean
+  apiBaseUrl: string
 }
 
 /** Volatile Config fields arrive as live references; `.get()` snapshots the
@@ -104,6 +110,7 @@ export interface VaultRuntimeConfig {
   repo: VolatileRef<string>
   machineDescription: VolatileRef<string>
   rememberPassphrase: VolatileRef<boolean>
+  apiBaseUrl: VolatileRef<string>
 }
 
 /** The settings seam this plugin needs for /vault set. Since 0.1.7 the ns
@@ -151,6 +158,7 @@ const HELP = [
   '',
   '口令来源：命令参数 → $DSH_VAULT_PASSPHRASE → 钥匙串（remember-passphrase on 时）。',
   'GitHub 凭据：$GITHUB_TOKEN 或已登录的 gh CLI；登录不在插件职责内。',
+  'GitHub API：默认 api.github.com；$DSH_VAULT_GITHUB_API 或 config 的 apiBaseUrl 可覆盖（离线测试用）。',
   '口令遗失 = 快照永久不可解，插件不做找回。',
 ].join('\n')
 
@@ -289,11 +297,13 @@ export function apply(ctx: Context, config: VaultRuntimeConfig): void {
     repo: config.repo.get(),
     machineDescription: config.machineDescription.get(),
     rememberPassphrase: config.rememberPassphrase.get(),
+    // `?.` keeps hosts that predate the key (hand-built runtime config) working
+    apiBaseUrl: config.apiBaseUrl?.get() ?? '',
   })
 
   const makeClient = async (): Promise<GhClient> => {
     const token = await getGithubToken()
-    return new GhClient(token, PLUGIN_VERSION)
+    return new GhClient(token, PLUGIN_VERSION, cfgNow().apiBaseUrl)
   }
 
   /**
@@ -514,6 +524,7 @@ export function apply(ctx: Context, config: VaultRuntimeConfig): void {
       `dsh-vault ${PLUGIN_VERSION}`,
       `  dsh home：   ${home}`,
       `  Vault 仓库： ${cfg.repo !== '' ? cfg.repo : `（默认）dsh-backup-<github用户名>`}`,
+      `  GitHub API： ${resolveApiBase(cfg.apiBaseUrl)}${resolveApiBase(cfg.apiBaseUrl) === 'https://api.github.com' ? '（默认）' : ''}`,
       `  本机目录：   ${vaultMachineName()}${cfg.machineDescription !== '' ? `（${cfg.machineDescription}）` : ''}`,
       `  记住口令：   ${cfg.rememberPassphrase ? 'on' : 'off'}（钥匙串：${keychainState}）`,
       `  本地备份集： ${local.files.length} 个文件${local.profileNames.length > 0 ? `，profile：${local.profileNames.join('、')}` : ''}`,

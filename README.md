@@ -49,6 +49,10 @@ original lines survive in `settings.yaml.imported`; re-enter them with
 Passphrase sources, in order: inline command argument (never logged) →
 `$DSH_VAULT_PASSPHRASE` → the macOS keychain (when `rememberPassphrase` is
 on). GitHub credentials come from `$GITHUB_TOKEN` or a logged-in `gh` CLI.
+The GitHub API endpoint defaults to `api.github.com`; `$DSH_VAULT_GITHUB_API`
+(or the `apiBaseUrl` config key) overrides it — mainly for pointing the
+backup/restore flow at a local stub for offline end-to-end testing. Unset,
+behavior is unchanged.
 
 The plugin ships a bundled skill (`dsh-vault-config`): ask the agent to configure
 backups or run a first backup and the guide loads automatically — it walks
