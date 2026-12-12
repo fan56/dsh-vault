@@ -29,6 +29,8 @@ dsh 0.1.7 起 settings.yaml 只在启动时导入一次即改名 `settings.yaml.
 - 口令来源优先级：命令参数 → `$DSH_VAULT_PASSPHRASE` → 钥匙串（remember-passphrase on 时）。
 - GitHub 凭据：`$GITHUB_TOKEN` 或已登录的 `gh` CLI（`gh auth status` 检查）；登录本身不在
   插件职责内，缺凭据先解决这一步。
+- GitHub API：默认 `api.github.com`；`$DSH_VAULT_GITHUB_API`（或 config 段 `apiBaseUrl`）可
+  覆盖为本地 stub / 自建 API，用于离线端到端测试；不配置时行为与官方端点完全一致。
 
 ## 交互式配置向导（ask_user_question）
 

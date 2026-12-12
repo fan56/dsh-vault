@@ -43,7 +43,9 @@ dsh 0.1.7 起，旧的 `settings.yaml` 只在启动时导入一次即改名 `set
 
 口令来源优先级：命令内联参数（不落日志）→ `$DSH_VAULT_PASSPHRASE` 环境变量 →
 macOS 钥匙串（`rememberPassphrase` 开启时）。GitHub 凭据来自 `$GITHUB_TOKEN`
-或已登录的 `gh` CLI。
+或已登录的 `gh` CLI。GitHub API 端点默认 `api.github.com`，可用
+`$DSH_VAULT_GITHUB_API`（或 config 段 `apiBaseUrl`）覆盖——主要用于把备份/恢复
+流程指向本地 stub 做离线端到端测试；不配置时行为与现在完全一致。
 
 插件内置了一个 skill（`dsh-vault-config`）：直接让 agent「帮我配置备份 / 做首次备份」，
 指南会自动加载——以问答方式逐项收集（仓库、机器描述、口令记忆）并代写 `dsh-vault` 配置。

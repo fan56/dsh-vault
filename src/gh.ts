@@ -9,7 +9,22 @@ import { parseManifest, type SnapshotManifest } from './manifest.ts'
 
 const execFileP = promisify(execFile)
 
-const API_BASE = 'https://api.github.com'
+const DEFAULT_API_BASE = 'https://api.github.com'
+
+/**
+ * Resolve the GitHub API base: $DSH_VAULT_GITHUB_API env first (same env
+ * override family as $DSH_VAULT_PASSPHRASE), then the `apiBaseUrl` config
+ * value, then the official endpoint. Empty/unset config keeps today's
+ * behavior bit-for-bit. Trailing slashes are stripped so `${base}${path}`
+ * never doubles the slash.
+ */
+export function resolveApiBase(configured?: string): string {
+  const fromEnv = process.env.DSH_VAULT_GITHUB_API?.trim()
+  if (fromEnv !== undefined && fromEnv !== '') return fromEnv.replace(/\/+$/, '')
+  const fromConfig = configured?.trim()
+  if (fromConfig !== undefined && fromConfig !== '') return fromConfig.replace(/\/+$/, '')
+  return DEFAULT_API_BASE
+}
 
 export class GitHubError extends Error {
   readonly status?: number
@@ -44,14 +59,18 @@ export interface GhRequestResult {
 export class GhClient {
   private readonly token: string
   private readonly pluginVersion: string
+  private readonly apiBase: string
 
-  constructor(token: string, pluginVersion: string) {
+  /** `apiBase` is the `apiBaseUrl` config value (optional); env and the
+   *  official default are layered by resolveApiBase. */
+  constructor(token: string, pluginVersion: string, apiBase?: string) {
     this.token = token
     this.pluginVersion = pluginVersion
+    this.apiBase = resolveApiBase(apiBase)
   }
 
   async request(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<GhRequestResult> {
-    const response = await fetch(`${API_BASE}${path}`, {
+    const response = await fetch(`${this.apiBase}${path}`, {
       method,
       signal,
       headers: {
