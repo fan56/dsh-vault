@@ -252,6 +252,35 @@ try {
     assert.ok(stub.state.requests.some((r) => r.method === 'GET' && r.path === '/user'), 'GET /user hit the stub')
   })
 
+  // P1 regression: exercise the config branch end-to-end (cfgNow().apiBaseUrl →
+  // makeClient → new GhClient(token, version, apiBase)) with the env override
+  // unset, so a makeClient regression dropping the third argument can no longer
+  // hide behind $DSH_VAULT_GITHUB_API.
+  await check('backup honors apiBaseUrl config when the env override is unset', async () => {
+    const saved = process.env.DSH_VAULT_GITHUB_API
+    delete process.env.DSH_VAULT_GITHUB_API
+    try {
+      const requestsBefore = stub.state.requests.length
+      const { ctx, runtimeConfig } = createFakeContext({
+        config: { repo: '', machineDescription: '', rememberPassphrase: false, apiBaseUrl: `http://127.0.0.1:${port}/` },
+      })
+      apply(ctx, runtimeConfig)
+      const result = await run(ctx, `backup ${passphrase}`)
+      assert.equal(result.kind, 'success', result.text)
+      assert.ok(result.text.includes('✅ 已备份'), result.text)
+      assert.ok(stub.state.files.has(`machines/${machine}/snapshot.enc`), `snapshot.enc stored via config base (${result.text})`)
+      assert.ok(stub.state.files.has(`machines/${machine}/manifest.json`), 'manifest.json stored via config base')
+      // Env was unset for this case: requests reaching the stub now can only
+      // originate from the apiBaseUrl config value.
+      const newRequests = stub.state.requests.slice(requestsBefore)
+      assert.ok(newRequests.some((r) => r.method === 'GET' && r.path === '/user'), 'GET /user hit the stub via config base')
+      assert.ok(newRequests.some((r) => r.method === 'PUT' && r.path.includes('/contents/')), 'contents PUT hit the stub via config base')
+    } finally {
+      if (saved !== undefined) process.env.DSH_VAULT_GITHUB_API = saved
+      else delete process.env.DSH_VAULT_GITHUB_API
+    }
+  })
+
   await check('list renders the backed-up machine from the stub', async () => {
     const { ctx, runtimeConfig } = createFakeContext()
     apply(ctx, runtimeConfig)
