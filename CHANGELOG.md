@@ -1,10 +1,19 @@
 # Changelog
 
-## Unreleased
+## 0.9.1 (2026-12-16)
 
 ### Added
 
-- **npm packaged upgrade regression test** (`test/packaged-upgrade.test.mjs`) — installs the published baseline release and upgrades it to the locally packed tarball, asserting the published manifest carries no `preinstall`/`install`/`postinstall` hook, that the upgrade emits no pnpm 11 unapproved-build report, and that the bundle patch and plugin entry still ship — the npm upgrade path regression for pnpm 11 `strictDepBuilds` (see dsh-subagent-registry#10).
+- **Configurable GitHub API base URL (issue #1)** — `src/gh.ts` `resolveApiBase(configured?)`: `$DSH_VAULT_GITHUB_API` env first, then the `apiBaseUrl` config value, then the official `https://api.github.com` endpoint; trailing slashes stripped. `GhClient` takes the config value as an optional third constructor argument; `apiBaseUrl` joins the volatile `Config` schema (default `''`), flows through `makeClient`, and `/vault config` prints the resolved base. Unset config + unset env behaves exactly as before.
+- **Offline end-to-end backup → list → restore test** (`test/e2e-backup-restore.test.mjs`) — a `node:http` stub implements the exact REST surface `gh.ts` uses; with the override pointed at it, the suite drives the real command handler through backup → list → restore --yes into a wiped scratch `DSH_HOME` (byte-identical files, `.credentials.yaml` back at 0600) and proves tamper detection: a flipped mid-blob snapshot fails decryption and writes nothing. Also pins `resolveApiBase`'s unset-everything result to `https://api.github.com`.
+- **Config-branch e2e coverage** — with `$DSH_VAULT_GITHUB_API` deleted, `apiBaseUrl` config points at the stub and asserts backup requests reach it through `cfgNow().apiBaseUrl → makeClient → new GhClient` (mutation-checked).
+- **npm packaged upgrade regression test** (`test/packaged-upgrade.test.mjs`) — installs the published baseline release and upgrades it to the locally packed tarball, asserting the published manifest carries no `preinstall`/`install`/`postinstall` hook, that the upgrade emits no pnpm 11 unapproved-build report, and that the bundle patch and plugin entry still ship.
+- README (en/zh) and the bundled `dsh-vault-config` skill document `$DSH_VAULT_GITHUB_API` / `apiBaseUrl`.
+
+### Changed
+
+- **0.3.0-rc.2 wave (host adaptation)**: devDependencies exact pins `0.3.0-rc.1` -> `0.3.0-rc.2`; peer ranges unchanged; CI/release host pins and canary PIN moved to `0.3.0-rc.2`; lockfile regenerated from origin/main for the rc.2 closure. No source changes in the adaptation commit itself.
+- **Versioning**: this release supersedes the unpublished `0.8.4` draft; npm latest was `0.8.3` and the `v0.9.0` tag already existed on main, so the runtime features merged on main since 0.8.3 (configurable GitHub API base URL, offline e2e suite, packaged-upgrade test) are first published here as 0.9.1.
 
 ## 0.8.2 (2026-11-13)
 
