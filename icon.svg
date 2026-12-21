@@ -1,6 +1,12 @@
-<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
-  <rect x="3.5" y="5" width="17" height="14" rx="2"/>
-  <circle cx="12" cy="12" r="3.6"/>
-  <path d="M12 12h.01"/>
-  <path d="M20.5 10.5v3"/>
+<svg width="36" height="36" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="vault-box" x1="7" y1="8" x2="29" y2="28" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFC95C" />
+      <stop offset="1" stop-color="#DE7D18" />
+    </linearGradient>
+  </defs>
+  <rect x="6" y="8" width="23" height="20" rx="4" fill="url(#vault-box)" fill-opacity="0.92" />
+  <circle cx="17.5" cy="18" r="5" stroke="#FFFFFF" stroke-width="2.1" />
+  <circle cx="17.5" cy="18" r="1.6" fill="#FFFFFF" />
+  <path d="M30.5 15V21" stroke="#FCD34D" stroke-width="2.6" stroke-linecap="round" />
 </svg>
