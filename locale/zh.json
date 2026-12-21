@@ -1,6 +1,7 @@
 {
   "meta": {
     "title": "dsh-vault",
-    "description": "经私有 GitHub 仓库对 dsh home 配置做加密备份、恢复与迁移。"
+    "description": "经你自己的 GitHub 私有仓库加密备份 dsh 配置，一条命令恢复。",
+    "detail": "detail/DETAIL.zh.md"
   }
 }
