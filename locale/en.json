@@ -1,6 +1,7 @@
 {
   "meta": {
     "title": "dsh-vault",
-    "description": "Encrypted backup, restore and migration of the dsh home config through a private GitHub repo."
+    "description": "Encrypted backup and one-command restore of your dsh config, via your private GitHub repo.",
+    "detail": "detail/DETAIL.md"
   }
 }
