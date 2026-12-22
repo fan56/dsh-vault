@@ -51,7 +51,7 @@ jobs:
           # SUPPORTED must land in the SAME PR that adapts the source to the
           # new host closure (this workflow compiles, tests and boot-smokes
           # against it). Policy (2026-12-12): rolling is retired.
-          SUPPORTED='0.3.0-rc.2'
+          SUPPORTED='0.3.0-rc.4'
           DSH_VERSION="$SUPPORTED"
           # The install goes into a scratch prefix as the publish wave's OWN
           # closure: every @deepseek-ai/* range the resolved version declares
@@ -101,14 +101,14 @@ jobs:
         run: node scripts/link-dsh-closure.mjs
 
       # HOST_CLOSURE_ASSERT (oldfox round 3 A/D, round 4 B/E): fail-closed closure gate before any build/check/test.
-      - name: Assert rc.2 host closure
+      - name: Assert rc.4 host closure
         shell: bash
         run: |
           set -euo pipefail
           echo "DSH_CLOSURE_DIR=${DSH_CLOSURE_DIR:?missing DSH_CLOSURE_DIR from pinned host install}"
           node - "$DSH_CLOSURE_DIR" <<'NODE'
           const fs = require('node:fs'), path = require('node:path')
-          const expected = '0.3.0-rc.2'
+          const expected = '0.3.0-rc.4'
           const hostDir = process.argv[2]
           const hostPkg = path.join(hostDir, 'dsh', 'package.json')
           const hostVer = fs.existsSync(hostPkg) ? JSON.parse(fs.readFileSync(hostPkg, 'utf8')).version : '<missing>'
@@ -124,7 +124,7 @@ jobs:
           }
           let resolved = '<missing>'
           try { resolved = JSON.parse(fs.readFileSync(fs.realpathSync(path.join(scope, 'dsh', 'package.json')), 'utf8')).version } catch {}
-          console.log(`CLOSURE_ASSERT: host=${hostVer} resolved-dsh=${resolved} dsh*=${count} non-rc2=${bad.length}`)
+          console.log(`CLOSURE_ASSERT: host=${hostVer} resolved-dsh=${resolved} dsh*=${count} non-rc4=${bad.length}`)
           if (resolved !== expected || count === 0 || bad.length) { console.error('CLOSURE_ASSERT: FAIL ' + bad.slice(0, 10).join(', ')); process.exit(1) }
           console.log('HOST_CLOSURE_ASSERT: PASS')
           NODE
