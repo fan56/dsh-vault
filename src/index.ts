@@ -35,6 +35,7 @@ import { resolveDshHome, vaultMachineName } from './paths.ts'
 import { encryptBlob, decryptBlob, selfTest, VaultCryptoError } from './crypto.ts'
 import {
   collectBackupSet,
+  collectBackupSetMetadata,
   buildEnvelope,
   parseEnvelope,
   envelopeToFiles,
@@ -60,6 +61,13 @@ import {
   rememberPassphrase as keychainRemember,
   forgetPassphrase as keychainForget,
 } from './keychain.ts'
+import {
+  buildVaultTextSummary,
+  mountUiSurface,
+  type KeychainStatus,
+  type VaultLastManifestSummary,
+  type VaultUiSnapshot,
+} from './ui-surface.ts'
 
 export const name = 'dsh-vault'
 
@@ -154,6 +162,7 @@ const HELP = [
   '  /vault restore [机器] [--yes] [口令]',
   '                                  不带机器名 = 列表快照；跨机选择即迁移',
   '  /vault config                   查看当前设置',
+  '  /vault ui                       打开 Vault 状态面板（无 UI 时输出摘要）',
   '  /vault set repo <owner/name> | set machine-desc <描述> | set remember-passphrase on|off',
   '',
   '口令来源：命令参数 → $DSH_VAULT_PASSPHRASE → 钥匙串（remember-passphrase on 时）。',
@@ -245,6 +254,44 @@ export function apply(ctx: Context, config: VaultRuntimeConfig): void {
   // silently dropping the bundled skill.
   ctx.skills.registerProvider(() => skillProvider)
 
+  // Non-secret state cached for optional Tier-A `ctx.uiSurface` rendering.
+  let lastManifest: VaultLastManifestSummary | undefined
+  let lastKeychainStatus: KeychainStatus = keychainSupported() ? 'unchecked' : 'unavailable'
+
+  const cfgNow = (): VaultConfigValue => ({
+    repo: config.repo.get(),
+    machineDescription: config.machineDescription.get(),
+    rememberPassphrase: config.rememberPassphrase.get(),
+    // `?.` keeps hosts that predate the key (hand-built runtime config) working
+    apiBaseUrl: config.apiBaseUrl?.get() ?? '',
+  })
+
+  const readUiSnapshot = (): VaultUiSnapshot => {
+    const cfg = cfgNow()
+    const home = resolveDshHome()
+    const local = collectBackupSetMetadata(home)
+    return {
+      pluginVersion: PLUGIN_VERSION,
+      repo: cfg.repo,
+      machine: vaultMachineName(),
+      machineDescription: cfg.machineDescription,
+      rememberPassphrase: cfg.rememberPassphrase,
+      envPassphraseSet: (process.env.DSH_VAULT_PASSPHRASE?.trim() ?? '') !== '',
+      keychainStatus: keychainSupported() ? lastKeychainStatus : 'unavailable',
+      files: local.files,
+      profileNames: local.profileNames,
+      lastManifest,
+    }
+  }
+
+  const uiSurface = mountUiSurface({
+    ctx,
+    readSnapshot: readUiSnapshot,
+  })
+  if (typeof ctx.effect === 'function') {
+    ctx.effect(() => () => uiSurface.dispose(), 'dsh-vault: uiSurface')
+  }
+
   ctx.inject(['commands'], (cmdCtx) => {
     const commands = (cmdCtx as {
       commands?: { register(definition: CommandDefinition): () => void }
@@ -255,8 +302,8 @@ export function apply(ctx: Context, config: VaultRuntimeConfig): void {
         name: 'vault',
         // recordInput stays off: the raw input may carry the passphrase.
         recordInput: false,
-        description: '加密备份 / 恢复 / 迁移 dsh 配置到 GitHub 私有仓库（backup | list | restore | config | set）',
-        input: { hint: '[backup [口令] | list | restore [机器] [--yes] [口令] | config | set <key> <value>]' },
+        description: '加密备份 / 恢复 / 迁移 dsh 配置到 GitHub 私有仓库（backup | list | restore | config | ui | set）',
+        input: { hint: '[backup [口令] | list | restore [机器] [--yes] [口令] | config | ui | set <key> <value>]' },
         handler: (invocation) => handle(invocation),
       }
       return commands.register(definition)
@@ -278,6 +325,8 @@ export function apply(ctx: Context, config: VaultRuntimeConfig): void {
           return await doRestore(rest, invocation.signal)
         case 'config':
           return await doConfig()
+        case 'ui':
+          return doUi()
         case 'set':
           return await doSet(rest)
         default:
@@ -292,14 +341,6 @@ export function apply(ctx: Context, config: VaultRuntimeConfig): void {
   // -----------------------------------------------------------------------
   // Shared helpers
   // -----------------------------------------------------------------------
-
-  const cfgNow = (): VaultConfigValue => ({
-    repo: config.repo.get(),
-    machineDescription: config.machineDescription.get(),
-    rememberPassphrase: config.rememberPassphrase.get(),
-    // `?.` keeps hosts that predate the key (hand-built runtime config) working
-    apiBaseUrl: config.apiBaseUrl?.get() ?? '',
-  })
 
   const makeClient = async (): Promise<GhClient> => {
     const token = await getGithubToken()
@@ -344,6 +385,17 @@ export function apply(ctx: Context, config: VaultRuntimeConfig): void {
     const client = await makeClient()
     const { fullName } = await resolveRepo(client, cfg.repo, false)
     const machines = await listMachines(client, fullName, signal)
+    const own = machines.find((m) => m.machine === vaultMachineName())?.manifest
+    if (own !== undefined) {
+      lastManifest = {
+        machine: own.machine,
+        createdAt: own.createdAt,
+        fileCount: own.files.length,
+        blobSize: own.blobSize,
+        pluginVersion: own.pluginVersion,
+      }
+      uiSurface.refresh()
+    }
     if (machines.length === 0) return ok(EMPTY_VAULT(fullName))
     return ok(
       [
@@ -406,8 +458,18 @@ export function apply(ctx: Context, config: VaultRuntimeConfig): void {
     if (cfg.rememberPassphrase && keychainSupported()) {
       try {
         await keychainRemember(passphrase)
+        lastKeychainStatus = 'stored'
       } catch { /* best effort */ }
     }
+
+    lastManifest = {
+      machine: manifest.machine,
+      createdAt: manifest.createdAt,
+      fileCount: manifest.files.length,
+      blobSize: manifest.blobSize,
+      pluginVersion: manifest.pluginVersion,
+    }
+    uiSurface.refresh()
 
     const lines = [
       `✅ 已备份 → ${fullName}（machines/${machine}/snapshot.enc，${formatKB(blob.length)}，${files.length} 个文件）`,
@@ -486,6 +548,14 @@ export function apply(ctx: Context, config: VaultRuntimeConfig): void {
     const plan = buildPlan(target.manifest, files)
 
     const outcome = executeRestore(resolveDshHome(), files, target.manifest.profileNames)
+    lastManifest = {
+      machine: target.manifest.machine,
+      createdAt: target.manifest.createdAt,
+      fileCount: target.manifest.files.length,
+      blobSize: target.manifest.blobSize,
+      pluginVersion: target.manifest.pluginVersion,
+    }
+    uiSurface.refresh()
 
     const lines = [
       `✅ 已恢复 ${machine} 的快照（${target.manifest.createdAt}）→ ${resolveDshHome()}`,
@@ -520,6 +590,12 @@ export function apply(ctx: Context, config: VaultRuntimeConfig): void {
       : (await getRememberedPassphrase()) !== undefined
         ? '已存有口令'
         : '空'
+    lastKeychainStatus = !keychainSupported()
+      ? 'unavailable'
+      : keychainState === '已存有口令'
+        ? 'stored'
+        : 'empty'
+    uiSurface.refresh()
     return ok([
       `dsh-vault ${PLUGIN_VERSION}`,
       `  dsh home：   ${home}`,
@@ -530,6 +606,18 @@ export function apply(ctx: Context, config: VaultRuntimeConfig): void {
       `  本地备份集： ${local.files.length} 个文件${local.profileNames.length > 0 ? `，profile：${local.profileNames.join('、')}` : ''}`,
       `  排除：sessions/、storages/、node_modules、cordis.yml、匿名 id、使用统计`,
     ].join('\n'))
+  }
+
+  // -----------------------------------------------------------------------
+  // /vault ui
+  // -----------------------------------------------------------------------
+
+  const doUi = (): CommandResult => {
+    if (uiSurface.active) {
+      uiSurface.openPanel()
+      return ok('已打开 Vault 面板。')
+    }
+    return ok(buildVaultTextSummary(readUiSnapshot()))
   }
 
   // -----------------------------------------------------------------------
@@ -548,11 +636,13 @@ export function apply(ctx: Context, config: VaultRuntimeConfig): void {
           return fail('repo 需要形如 owner/name，或留空恢复默认 dsh-backup-<github用户名>')
         }
         await settings.mutate(OWN_NS, [{ op: 'set', path: ['repo'], value }])
+        uiSurface.refresh()
         return ok(value === '' ? '✅ vault.repo 已恢复默认（dsh-backup-<github用户名>）' : `✅ vault.repo = ${value}`)
       }
       case 'machine-desc':
       case 'description': {
         await settings.mutate(OWN_NS, [{ op: 'set', path: ['machineDescription'], value }])
+        uiSurface.refresh()
         return ok(value === '' ? '✅ vault.machineDescription 已清空' : `✅ vault.machineDescription = ${value}`)
       }
       case 'remember-passphrase': {
@@ -560,7 +650,11 @@ export function apply(ctx: Context, config: VaultRuntimeConfig): void {
         const off = value === 'off' || value === 'false'
         if (!on && !off) return fail('用法：/vault set remember-passphrase on|off（on 时下一次带口令的 backup 会把口令存入钥匙串）')
         await settings.mutate(OWN_NS, [{ op: 'set', path: ['rememberPassphrase'], value: on }])
-        if (!on) await keychainForget()
+        if (!on) {
+          await keychainForget()
+          if (keychainSupported()) lastKeychainStatus = 'empty'
+        }
+        uiSurface.refresh()
         return ok(on
           ? '✅ remember-passphrase on —— 下一次 /vault backup <口令> 会把口令存入钥匙串（仅本机）'
           : '✅ remember-passphrase off —— 钥匙串中的口令（如有）已删除')

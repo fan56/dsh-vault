@@ -53,10 +53,116 @@ export interface BackupFile {
   data: Buffer
 }
 
+export interface BackupFileMeta {
+  /** Path relative to the dsh home, forward slashes. */
+  path: string
+  mode: number
+  size: number
+}
+
 export interface CollectedBackupSet {
   files: BackupFile[]
   /** Profile directories that contributed manifest files. */
   profileNames: string[]
+}
+
+export interface CollectedBackupSetMeta {
+  files: BackupFileMeta[]
+  /** Profile directories that contributed manifest files. */
+  profileNames: string[]
+}
+
+function collectAgentsMeta(dir: string, rel: string, depth: number, out: BackupFileMeta[]): void {
+  if (depth > AGENTS_MAX_DEPTH) return
+  let entries: string[]
+  try {
+    entries = readdirSync(dir)
+  } catch {
+    return
+  }
+  for (const entry of entries) {
+    if (entry === 'node_modules') continue
+    const abs = join(dir, entry)
+    const relPath = rel === '' ? entry : `${rel}/${entry}`
+    let st
+    try {
+      st = statSync(abs)
+    } catch {
+      continue
+    }
+    if (st.isDirectory()) {
+      collectAgentsMeta(abs, relPath, depth + 1, out)
+    } else if (st.isFile()) {
+      out.push({ path: relPath, mode: st.mode & 0o777, size: st.size })
+    }
+  }
+}
+
+/** Collect backup-set file metadata (stat only; never reads file contents). */
+export function collectBackupSetMetadata(home: string): CollectedBackupSetMeta {
+  const files: BackupFileMeta[] = []
+  for (const name of TOP_FILES) {
+    const abs = join(home, name)
+    if (!existsSync(abs)) continue
+    let st
+    try {
+      st = statSync(abs)
+    } catch {
+      continue
+    }
+    if (!st.isFile()) continue
+    files.push({ path: name, mode: st.mode & 0o777, size: st.size })
+  }
+
+  const agentsDir = join(home, 'agents')
+  if (existsSync(agentsDir)) {
+    try {
+      if (statSync(agentsDir).isDirectory()) {
+        collectAgentsMeta(agentsDir, 'agents', 0, files)
+      }
+    } catch {
+      // ignore unreadable agents dir
+    }
+  }
+
+  const profileNames: string[] = []
+  const profilesDir = join(home, 'profiles')
+  if (existsSync(profilesDir)) {
+    let entries: string[] = []
+    try {
+      if (statSync(profilesDir).isDirectory()) entries = readdirSync(profilesDir)
+    } catch {
+      entries = []
+    }
+    for (const entry of entries) {
+      if (entry === 'node_modules') continue
+      const profileDir = join(profilesDir, entry)
+      let st
+      try {
+        st = statSync(profileDir)
+      } catch {
+        continue
+      }
+      if (!st.isDirectory()) continue
+      let contributed = false
+      for (const name of PROFILE_FILES) {
+        const abs = join(profileDir, name)
+        if (!existsSync(abs)) continue
+        let fst
+        try {
+          fst = statSync(abs)
+        } catch {
+          continue
+        }
+        if (!fst.isFile()) continue
+        files.push({ path: `profiles/${entry}/${name}`, mode: fst.mode & 0o777, size: fst.size })
+        contributed = true
+      }
+      if (contributed) profileNames.push(entry)
+    }
+  }
+
+  return { files, profileNames }
 }
 
 function collectAgents(dir: string, rel: string, depth: number, out: BackupFile[]): void {
