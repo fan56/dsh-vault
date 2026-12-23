@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.9.5 (2026-12-23)
+
+### Added
+
+- **Optional Tier-A `ctx.uiSurface` integration (ADR-0015)** (`src/ui-surface.ts`): zero runtime dependencies, structural typing only, safe `ctx.get?.('uiSurface') ?? ctx.uiSurface` probe with `forPlugin?.('@aiwayds/dsh-vault')`, fail-open try/catch, and safe no-op handle when absent.
+  - Registers right-aligned `status` pill showing vault repo and local backup-set readiness.
+  - Registers `overview` panel (`Vault`) with non-secret KV summary (plugin version, repo, machine, passphrase/keychain status, last manifest, backup set summary), local backup-set files table (`statSync`-only via `collectBackupSetMetadata`, never reading `.credentials.yaml` or plaintext passphrases), and `refresh` action.
+  - Wires `/vault ui` command (opens panel when `ctx.uiSurface` is active, otherwise returns plain-text non-secret summary) and clean disposal on plugin unload.
+  - Adds unit tests in `test/ui-surface.test.mjs`.
+
 ## 0.9.1 (2026-12-16)
 
 ### Added

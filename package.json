@@ -1,6 +1,6 @@
 {
   "name": "@aiwayds/dsh-vault",
-  "version": "0.9.1",
+  "version": "0.9.5",
   "description": "Encrypted backup and one-command restore of your dsh config, via your private GitHub repo.",
   "type": "module",
   "main": "lib/index.js",
@@ -38,7 +38,7 @@
     "build": "tsc -p tsconfig.json",
     "check": "tsc --noEmit -p tsconfig.json",
     "pretest": "tsc -p tsconfig.json",
-    "test": "node --test test/crypto.test.mjs test/backupset.test.mjs test/manifest.test.mjs test/table.test.mjs test/command.test.mjs test/skill.test.mjs test/e2e-backup-restore.test.mjs && node test/packaged-upgrade.test.mjs",
+    "test": "node --test test/crypto.test.mjs test/backupset.test.mjs test/manifest.test.mjs test/table.test.mjs test/command.test.mjs test/skill.test.mjs test/ui-surface.test.mjs test/e2e-backup-restore.test.mjs && node test/packaged-upgrade.test.mjs",
     "smoke": "node scripts/smoke-boot.mjs",
     "e2e": "./e2e/run-e2e.sh",
     "prepare": "node scripts/link-dsh-closure.mjs"
