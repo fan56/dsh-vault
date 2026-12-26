@@ -6,7 +6,7 @@
   "main": "lib/index.js",
   "types": "lib/index.d.ts",
   "icon": "./icon.svg",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "keywords": [
     "dsh",
     "dsh-plugin",
@@ -32,7 +32,8 @@
     "scripts",
     "icon.svg",
     "locale/*.json",
-    "detail"
+    "detail",
+    "LICENSE"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
